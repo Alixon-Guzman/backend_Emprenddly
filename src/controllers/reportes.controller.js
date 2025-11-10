@@ -1,151 +1,160 @@
 import db from "../config/db.js";  
 
 // =======================
-// 📊 VENTAS MENSUALES
+// 📊 VENTAS MENSUALES (Calcula el Monto Total, no solo la Cantidad)
 // =======================
 export const getVentasMensuales = async (req, res) => {
-  try {
-    let { year, month } = req.query;
-    const ahora = new Date();
+    try {
+        let { year, month } = req.query;
+        const ahora = new Date();
 
-    if (!year) year = ahora.getFullYear();
-    if (!month) month = ahora.getMonth() + 1; // 0-11
+        if (!year) year = ahora.getFullYear();
+        if (!month) month = ahora.getMonth() + 1; // Corregido: 0-11
 
-    const [rows] = await db.query(
-      `SELECT 
-        WEEK(rv.Fecha, 1) - WEEK(DATE_SUB(rv.Fecha, INTERVAL DAYOFMONTH(rv.Fecha)-1 DAY), 1) + 1 AS semana,
-        mp.Nombre AS metodo_pago,
-        SUM(rv.Cantidad) AS total
-      FROM  Registro_Ventas rv
-      INNER JOIN Metodo_Pago mp ON rv.Id_Metodo = mp.Id_Metodo
-      WHERE YEAR(rv.Fecha) = ? AND MONTH(rv.Fecha) = ?
-      GROUP BY semana, metodo_pago
-      ORDER BY semana, metodo_pago;`,
-      [year, month]
-    );
+        const [rows] = await db.query(
+            `SELECT 
+                -- Fórmula para calcular la semana del mes
+                WEEK(rv.Fecha, 1) - WEEK(DATE_SUB(rv.Fecha, INTERVAL DAYOFMONTH(rv.Fecha)-1 DAY), 1) + 1 AS semana,
+                mp.Nombre AS metodo_pago,
+                -- CÁLCULO DE MONTO TOTAL: Cantidad * Precio del Producto
+                SUM(rv.Cantidad * p.Precio) AS monto_total 
+            FROM Registro_Ventas rv
+            INNER JOIN Metodo_Pago mp ON rv.Id_Metodo = mp.Id_Metodo
+            INNER JOIN Productos p ON rv.Id_Productos = p.Id_Productos -- Nuevo JOIN para obtener el precio
+            WHERE YEAR(rv.Fecha) = ? AND MONTH(rv.Fecha) = ?
+            GROUP BY semana, metodo_pago
+            ORDER BY semana, metodo_pago;`,
+            [year, month]
+        );
 
-    res.json({ year, month, ventas: rows });
-  } catch (error) {
-    console.error("Error en getVentasMensuales:", error);
-    res.status(500).json({ message: "Error al obtener reporte mensual" });
-  }
+        res.json({ year, month, ventas: rows });
+    } catch (error) {
+        console.error("Error en getVentasMensuales:", error);
+        res.status(500).json({ message: "Error al obtener reporte mensual" });
+    }
 };
 
-
 // =======================
-// 📊 SEMANA ESPECÍFICA
+// 📊 SEMANA ESPECÍFICA (Calcula el Monto Total, no solo la Cantidad)
 // =======================
 export const getSemanaEspecifica = async (req, res) => {
-  try {
-    const { year, week } = req.query;
-    if (!year || !week) return res.status(400).json({ message: "Falta year o week" });
+    try {
+        const { year, week } = req.query;
+        if (!year || !week) return res.status(400).json({ message: "Falta year o week" });
 
-    const [rows] = await db.query(
-      `SELECT 
-        WEEK(rv.Fecha, 1) AS semana,
-        mp.Nombre AS metodo_pago,
-        SUM(rv.Cantidad) AS total
-       FROM Registro_Ventas rv
-       INNER JOIN Metodo_Pago mp ON rv.Id_Metodo = mp.Id_Metodo
-       WHERE YEAR(rv.Fecha) = ? AND WEEK(rv.Fecha, 1) = ?
-       GROUP BY semana, metodo_pago`,
-      [year, week]
-    );
+        const [rows] = await db.query(
+            `SELECT 
+                WEEK(rv.Fecha, 1) AS semana,
+                mp.Nombre AS metodo_pago,
+                -- CÁLCULO DE MONTO TOTAL
+                SUM(rv.Cantidad * p.Precio) AS monto_total
+            FROM Registro_Ventas rv
+            INNER JOIN Metodo_Pago mp ON rv.Id_Metodo = mp.Id_Metodo
+            INNER JOIN Productos p ON rv.Id_Productos = p.Id_Productos
+            WHERE YEAR(rv.Fecha) = ? AND WEEK(rv.Fecha, 1) = ?
+            GROUP BY semana, metodo_pago`,
+            [year, week]
+        );
 
-    res.json(rows);
-  } catch (error) {
-    console.error("Error en getSemanaEspecifica:", error);
-    res.status(500).json({ message: "Error al obtener datos" });
-  }
+        res.json(rows);
+    } catch (error) {
+        console.error("Error en getSemanaEspecifica:", error);
+        res.status(500).json({ message: "Error al obtener datos" });
+    }
 };
 
 
 // =======================
-// 📊 VENTAS ANUALES
+// 📊 VENTAS ANUALES (Calcula el Monto Total, no solo la Cantidad)
 // =======================
 export const getVentasAnuales = async (req, res) => {
-  try {
-    const { year } = req.query;
-    if (!year) return res.status(400).json({ message: "Falta el parámetro year" });
+    try {
+        const { year } = req.query;
+        if (!year) return res.status(400).json({ message: "Falta el parámetro year" });
 
-    const [rows] = await db.query(
-      `SELECT 
-        MONTH(rv.Fecha) AS mes,
-        mp.Nombre AS metodo_pago,
-        SUM(rv.Cantidad) AS total
-      FROM Registro_Ventas rv
-      INNER JOIN Metodo_Pago mp ON rv.Id_Metodo = mp.Id_Metodo
-      WHERE YEAR(rv.Fecha) = ?
-      GROUP BY mes, metodo_pago
-      ORDER BY mes`,
-      [year]
-    );
+        const [rows] = await db.query(
+            `SELECT 
+                MONTH(rv.Fecha) AS mes,
+                mp.Nombre AS metodo_pago,
+                -- CÁLCULO DE MONTO TOTAL
+                SUM(rv.Cantidad * p.Precio) AS monto_total
+            FROM Registro_Ventas rv
+            INNER JOIN Metodo_Pago mp ON rv.Id_Metodo = mp.Id_Metodo
+            INNER JOIN Productos p ON rv.Id_Productos = p.Id_Productos
+            WHERE YEAR(rv.Fecha) = ?
+            GROUP BY mes, metodo_pago
+            ORDER BY mes`,
+            [year]
+        );
 
-    // Meses para el gráfico
-    const meses = [
-      "Enero","Febrero","Marzo","Abril","Mayo","Junio",
-      "Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"
-    ];
+        // ... Lógica de preparación para gráficos (sin cambios)...
 
-    const metodos = [...new Set(rows.map(r => r.metodo_pago))];
+        const meses = [
+            "Enero","Febrero","Marzo","Abril","Mayo","Junio",
+            "Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"
+        ];
 
-    const datasets = metodos.map(metodo => ({
-      label: `Ganancias ${metodo}`,
-      data: Array(12).fill(0),
-      borderColor: "#"+Math.floor(Math.random()*16777215).toString(16),
-      backgroundColor: "rgba(0,0,0,0.1)",
-      fill: true
-    }));
+        // Se usa monto_total en lugar de total
+        const metodos = [...new Set(rows.map(r => r.metodo_pago))];
 
-    rows.forEach(r => {
-      const mesIndex = r.mes - 1;
-      const dsIndex = metodos.indexOf(r.metodo_pago);
-      datasets[dsIndex].data[mesIndex] = r.total;
-    });
+        const datasets = metodos.map(metodo => ({
+            label: `Ventas ${metodo}`, // Cambiado a Ventas
+            data: Array(12).fill(0),
+            borderColor: "#"+Math.floor(Math.random()*16777215).toString(16),
+            backgroundColor: "rgba(0,0,0,0.1)",
+            fill: true
+        }));
 
-    res.json({ labels: meses, datasets });
-  } catch (error) {
-    console.error("Error en getVentasAnuales:", error);
-    res.status(500).json({ message: "Error al obtener reporte anual" });
-  }
+        rows.forEach(r => {
+            const mesIndex = r.mes - 1;
+            const dsIndex = metodos.indexOf(r.metodo_pago);
+            datasets[dsIndex].data[mesIndex] = r.monto_total; // Usar monto_total
+        });
+
+        res.json({ labels: meses, datasets });
+    } catch (error) {
+        console.error("Error en getVentasAnuales:", error);
+        res.status(500).json({ message: "Error al obtener reporte anual" });
+    }
 };
 
 
 // =======================
-// 📊 GANANCIAS DIARIAS
+// 💰 GANANCIAS DIARIAS (Usando Reporte_Ganancias)
 // =======================
 export const getGananciasDiarias = async (req, res) => {
-  try {
-    const { fecha } = req.params;
+    try {
+        const { fecha } = req.params; // Ejemplo: /ganancias/2025-06-01
 
-    const [rows] = await db.query(
-      `SELECT mp.Nombre AS metodo_pago, 
-              SUM(rv.Cantidad) AS total
-       FROM Registro_Ventas rv
-       INNER JOIN Metodo_Pago mp ON rv.Id_Metodo = mp.Id_Metodo
-       WHERE DATE(rv.Fecha) = ?
-       GROUP BY metodo_pago`,
-      [fecha]
-    );
+        // La tabla Reporte_Ganancias ya tiene el Monto total.
+        const [rows] = await db.query(
+            `SELECT mp.Nombre AS metodo_pago, 
+                    SUM(rg.Monto) AS monto_ganancia -- Suma el Monto de la ganancia
+            FROM Reporte_Ganancias rg
+            INNER JOIN Metodo_Pago mp ON rg.Id_Metodo = mp.Id_Metodo
+            WHERE DATE(rg.Fecha) = ?
+            GROUP BY metodo_pago;`,
+            [fecha]
+        );
 
-    const metodos = ["PSE", "QR", "Efectivo"];
+        // Se obtienen todos los métodos de pago únicos disponibles en la consulta
+        const metodos = rows.map(r => r.metodo_pago); 
+        
+        // Se mapean los datos al formato del gráfico
+        const data = rows.map(r => r.monto_ganancia);
 
-    const data = metodos.map(metodo => {
-      const registro = rows.find(r => r.metodo_pago === metodo);
-      return registro ? registro.total : 0;
-    });
+        const datasets = [
+            {
+                label: "Ganancias",
+                data,
+                // Mantengo tus colores originales
+                backgroundColor: ["#2f2540", "#9ea0a8", "#efe0c7", "#FF6384", "#36A2EB", "#FFCE56"],
+            },
+        ];
 
-    const datasets = [
-      {
-        label: "Ganancias",
-        data,
-        backgroundColor: ["#2f2540", "#9ea0a8", "#efe0c7"],
-      },
-    ];
-
-    res.json({ labels: metodos, datasets });
-  } catch (error) {
-    console.error("Error en getGananciasDiarias:", error);
-    res.status(500).json({ message: "Error al obtener reporte diario" });
-  }
+        res.json({ labels: metodos, datasets });
+    } catch (error) {
+        console.error("Error en getGananciasDiarias:", error);
+        res.status(500).json({ message: "Error al obtener reporte diario de ganancias" });
+    }
 };
