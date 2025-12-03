@@ -12,6 +12,7 @@ router.get("/", async (req, res) => {
       SELECT ri.ID_INVENTARIO, ri.NOMBRE, ri.CANTIDAD, ri.VALOR_UNITARIO, p.Nombre AS Producto
       FROM Registro_Inventario ri
       JOIN Productos p ON ri.Id_Productos = p.Id_Productos
+      WHERE ri.activo = TRUE --  CAMBIO CLAVE: FILTRAR
     `);
     res.json(rows);
   } catch (err) {
@@ -135,17 +136,28 @@ router.put("/:id", async (req, res) => {
 });
 
 
-// Eliminar producto
+// Desactivar producto (Soft Delete)
 router.delete("/:id", async (req, res) => {
-  const { id } = req.params;
-  try {
-    await pool.query("DELETE FROM Registro_Inventario WHERE ID_INVENTARIO=?", [id]);
-    res.json({ message: "Producto eliminado" });
-  } catch (err) {
-    console.error("DELETE /inventario ERROR:", err);
-    res.status(500).json({ message: "Error al eliminar producto", error: err.message });
-  }
+  const { id } = req.params; // ID_INVENTARIO
+  try {
+    // ⭐️ CAMBIO CLAVE: Cambiar DELETE por UPDATE para desactivar
+    const [result] = await pool.query(
+      "UPDATE Registro_Inventario SET activo = FALSE WHERE ID_INVENTARIO=?", 
+      [id]
+    );
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ message: "Registro de inventario no encontrado." });
+    }
+    
+    // La respuesta al frontend sigue siendo de éxito
+    res.json({ message: "Producto desactivado correctamente." });
+  } catch (err) {
+    console.error("DELETE (Desactivar) /inventario ERROR:", err);
+    res.status(500).json({ message: "Error al desactivar producto", error: err.message });
+  }
 });
+
 // 🔹 Confirmar y ejecutar eliminación en backend
   const confirmarEliminacion = async () => {
     if (!productToDelete) return;
